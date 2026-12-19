@@ -99,22 +99,34 @@ function xinaide_cloud_option_enabled( $key ) {
 	return (bool) xinaide_cloud_get_option( $key );
 }
 
+function xinaide_cloud_clean_css( $css ) {
+	// Keep CSS selectors intact but never emit a literal HTML tag in a style block.
+	return is_string( $css ) ? str_replace( '<', '\\3c ', wp_strip_all_tags( $css ) ) : '';
+}
+
 function xinaide_cloud_sanitize_options( $input ) {
+	if ( ! is_array( $input ) ) {
+		return xinaide_cloud_get_options();
+	}
 	$defaults = xinaide_cloud_option_defaults();
 	$output   = array();
 	$checks   = array( 'sticky_header', 'show_home_hero', 'show_author', 'show_date', 'show_reading_time', 'show_comments', 'show_views', 'show_likes', 'show_breadcrumbs', 'show_toc', 'title_only_search', 'show_profile_card', 'show_rss', 'show_uptime', 'show_status' );
 	$urls     = array( 'hero_background', 'hero_primary_url', 'hero_secondary_url', 'brand_avatar', 'profile_avatar', 'profile_button_url', 'contact_qr', 'default_cover', 'footer_gov_url', 'social_github', 'social_telegram', 'social_weibo', 'social_bilibili', 'social_x', 'social_youtube', 'status_url', 'share_image' );
-	$textarea = array( 'hero_title', 'hero_text', 'profile_text', 'footer_text', 'custom_css' );
+	$textarea = array( 'hero_title', 'hero_text', 'profile_text', 'footer_text' );
 	$numbers  = array( 'max_width', 'sidebar_width', 'card_radius', 'hero_height', 'hero_overlay', 'excerpt_length' );
 
 	foreach ( $defaults as $key => $default ) {
-		$value = isset( $input[ $key ] ) ? $input[ $key ] : '';
+		$value = isset( $input[ $key ] ) && is_scalar( $input[ $key ] ) ? (string) $input[ $key ] : '';
 		if ( in_array( $key, $checks, true ) ) {
 			$output[ $key ] = empty( $value ) ? 0 : 1;
 		} elseif ( in_array( $key, $urls, true ) ) {
 			$output[ $key ] = ( 0 === strpos( (string) $value, '#' ) ) ? sanitize_text_field( $value ) : esc_url_raw( $value );
 		} elseif ( in_array( $key, $textarea, true ) ) {
-			$output[ $key ] = 'custom_css' === $key ? wp_strip_all_tags( $value ) : sanitize_textarea_field( $value );
+			$output[ $key ] = sanitize_textarea_field( $value );
+		} elseif ( 'custom_css' === $key ) {
+			$output[ $key ] = current_user_can( 'edit_css' ) ? xinaide_cloud_clean_css( $value ) : xinaide_cloud_get_option( $key );
+		} elseif ( 'social_email' === $key ) {
+			$output[ $key ] = sanitize_email( $value );
 		} elseif ( in_array( $key, $numbers, true ) ) {
 			$output[ $key ] = absint( $value );
 		} elseif ( 'accent_color' === $key || 'heading_color' === $key ) {
@@ -322,6 +334,8 @@ function xinaide_cloud_options_advanced_panel( $o ) {
 	xinaide_cloud_field( $o, 'seo_keywords', '首页关键词', 'text', '使用英文逗号分隔。' );
 	xinaide_cloud_field( $o, 'seo_description', '首页 SEO 描述', 'textarea' );
 	xinaide_cloud_field( $o, 'share_image', '社交分享图片', 'image' );
-	xinaide_cloud_field( $o, 'custom_css', '自定义 CSS', 'textarea', '直接输出到前台，请只填写 CSS。' );
+	if ( current_user_can( 'edit_css' ) ) {
+		xinaide_cloud_field( $o, 'custom_css', '自定义 CSS', 'textarea', '直接输出到前台，请只填写 CSS。' );
+	}
 	xinaide_cloud_panel_close();
 }

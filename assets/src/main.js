@@ -5,7 +5,7 @@ import './theme.css';
 
 const config = window.xinaideCloud || {};
 
-const SOYBEAN_THEME = { theme: { base: 'slate', primary: 'sky', feedback: 'classic', radius: '0.75rem' }, size: 'md' };
+const SOYBEAN_THEME = { base: 'slate', primary: 'sky', feedback: 'classic', radius: '0.75rem', size: 'md', darkSelector: '[data-theme="dark"]' };
 
 const SOCIAL_ICONS = {
   github: '<path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55v-2.17c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.26.72-1.55-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.12 3.05.74.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.05.78 2.13v3.16c0 .3.2.67.8.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>',
@@ -42,45 +42,56 @@ const copyText = async text => {
 const Toolbar = defineComponent({
   name: 'XinaideCloudToolbar',
   setup() {
-  const searchOpen = ref(false);
-  const menuOpen = ref(false);
-  const query = ref('');
-  const dark = ref(false);
+    const searchOpen = ref(false);
+    const menu = ref(null);
+    const query = ref('');
+    const dark = ref(false);
 
-  onMounted(() => {
-    dark.value = localStorage.getItem('xinaide-theme') === 'dark' || (!localStorage.getItem('xinaide-theme') && matchMedia('(prefers-color-scheme: dark)').matches);
-    document.documentElement.dataset.theme = dark.value ? 'dark' : 'light';
-  });
+    onMounted(() => {
+      let preference;
+      try { preference = localStorage.getItem('xinaide-theme'); } catch { /* Storage is optional. */ }
+      dark.value = preference ? preference === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.dataset.theme = dark.value ? 'dark' : 'light';
+    });
 
-  const toggleTheme = () => {
-    dark.value = !dark.value;
-    document.documentElement.dataset.theme = dark.value ? 'dark' : 'light';
-    localStorage.setItem('xinaide-theme', dark.value ? 'dark' : 'light');
-  };
+    const toggleTheme = () => {
+      dark.value = !dark.value;
+      const theme = dark.value ? 'dark' : 'light';
+      document.documentElement.dataset.theme = theme;
+      try { localStorage.setItem('xinaide-theme', theme); } catch { /* Keep the in-page theme. */ }
+    };
 
-  const submitSearch = () => {
-    const value = query.value.trim();
-    if (value) window.location.href = `${config.searchUrl || '/'}?s=${encodeURIComponent(value)}`;
-  };
+    const submitSearch = () => {
+      const value = query.value.trim();
+      if (value) window.location.href = `${config.searchUrl || '/'}?s=${encodeURIComponent(value)}`;
+    };
 
-  const navHtml = document.querySelector('#mobile-navigation')?.innerHTML || '';
+    const openMenu = () => {
+      const nav = menu.value.querySelector('nav');
+      const desktop = document.querySelector('#masthead .desktop-nav');
+      if (desktop && !nav.hasChildNodes()) {
+        nav.append(...Array.from(desktop.children, child => child.cloneNode(true)));
+        nav.querySelectorAll('[id]').forEach(item => item.removeAttribute('id'));
+      }
+      menu.value.showModal();
+    };
 
     return () => h(SConfigProvider, { theme: SOYBEAN_THEME }, {
-    default: () => h('div', { class: 'toolbar-vue' }, [
-      searchOpen.value && h('div', { class: 'search-popover' }, [
-        h(SInput, { modelValue: query.value, 'onUpdate:modelValue': value => query.value = value, placeholder: config.labels?.placeholder || '输入关键词…', autofocus: true, onKeyup: event => event.key === 'Enter' && submitSearch() }),
-        h(SButton, { color: 'primary', onClick: submitSearch }, () => config.labels?.search || '搜索文章')
-      ]),
-      h(SButton, { variant: 'ghost', class: 'icon-button', 'aria-label': config.labels?.search || '搜索', onClick: () => searchOpen.value = !searchOpen.value }, () => '⌕'),
-      h(SButton, { variant: 'ghost', class: 'icon-button', 'aria-label': dark.value ? config.labels?.light : config.labels?.dark, onClick: toggleTheme }, () => dark.value ? '☀' : '◐'),
-      h(SButton, { variant: 'ghost', class: 'icon-button mobile-menu-button', 'aria-label': config.labels?.menu || '菜单', onClick: () => menuOpen.value = true }, () => '☰'),
-      menuOpen.value && h('div', { class: 'mobile-drawer-backdrop', onClick: () => menuOpen.value = false }, [
-        h('aside', { class: 'mobile-drawer', onClick: event => event.stopPropagation() }, [
-          h('div', { class: 'drawer-header' }, [h('strong', config.siteName || 'xinai.de'), h(SButton, { variant: 'ghost', onClick: () => menuOpen.value = false }, () => '×')]),
-          h('nav', { class: 'mobile-drawer-nav', innerHTML: navHtml })
+      default: () => h('div', { class: 'toolbar-vue' }, [
+        searchOpen.value && h('div', { class: 'search-popover' }, [
+          h(SInput, { modelValue: query.value, 'onUpdate:modelValue': value => query.value = value, placeholder: config.labels?.placeholder || '输入关键词…', autofocus: true, onKeyup: event => event.key === 'Enter' && submitSearch() }),
+          h(SButton, { color: 'primary', onClick: submitSearch }, () => config.labels?.search || '搜索文章')
+        ]),
+        h(SButton, { variant: 'ghost', class: 'icon-button', 'aria-label': config.labels?.search || '搜索', onClick: () => searchOpen.value = !searchOpen.value }, () => '⌕'),
+        h(SButton, { variant: 'ghost', class: 'icon-button', 'aria-label': dark.value ? config.labels?.light : config.labels?.dark, onClick: toggleTheme }, () => dark.value ? '☀' : '◐'),
+        h(SButton, { variant: 'ghost', class: 'icon-button mobile-menu-button', 'aria-label': config.labels?.menu || '菜单', onClick: openMenu }, () => '☰'),
+        h('dialog', { ref: menu, class: 'mobile-drawer', 'aria-label': config.labels?.menu, onClick: event => {
+          if (event.clientX < menu.value.getBoundingClientRect().left || event.target.closest('a')) menu.value.close();
+        } }, [
+          h('div', { class: 'drawer-header' }, [h('strong', config.siteName || 'xinai.de'), h(SButton, { variant: 'ghost', 'aria-label': config.labels?.close, onClick: () => menu.value.close() }, () => '×')]),
+          h('nav', { class: 'mobile-drawer-nav' })
         ])
       ])
-    ])
     });
   }
 });
@@ -162,7 +173,8 @@ document.querySelectorAll('[data-xinaide-like]').forEach(button => {
       const result = await response.json();
       const count = result?.data?.count;
       if (typeof count !== 'undefined') button.querySelector('[data-like-count]').textContent = count;
-      button.classList.add(result.success ? 'is-liked' : 'is-duplicate');
+      if (response.ok) button.classList.add(result.success ? 'is-liked' : 'is-duplicate');
+      else button.disabled = false;
       const label = button.querySelector('em');
       if (label) label.textContent = result.success ? '谢谢喜欢' : (result?.data?.message || '已经点过赞');
     } catch (error) {

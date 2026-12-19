@@ -1,7 +1,7 @@
 <?php get_header(); ?>
 <?php if ( is_home() && ! is_paged() && xinaide_cloud_option_enabled( 'show_home_hero' ) ) : ?>
 	<?php $hero_background = xinaide_cloud_get_option( 'hero_background' ) ?: get_template_directory_uri() . '/assets/images/hero-water.jpg'; ?>
-	<section class="hero-section" style="--hero-image:url('<?php echo esc_url( $hero_background ); ?>')">
+	<section class="hero-section" style="--hero-image:url('<?php echo xinaide_cloud_esc_background_url( $hero_background ); ?>')">
 		<div class="cloud-container hero-inner">
 			<div class="hero-copy">
 				<p class="eyebrow"><?php echo esc_html( xinaide_cloud_get_option( 'hero_eyebrow' ) ); ?></p>

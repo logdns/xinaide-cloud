@@ -1,0 +1,12 @@
+{
+    "steps": [
+        {
+            "step": "activateTheme",
+            "themeFolderName": "xinaide-cloud"
+        },
+        {
+            "step": "runPHP",
+            "code": "<?php require '/wordpress/wp-load.php'; update_option('xinaide_cloud_options',array('title_only_search'=>1)); wp_insert_post(['post_title'=>'VisibleTest','post_content'=>'MarkerBody <h2>One</h2><h3>Two</h3>', 'post_status'=>'publish']); wp_insert_post(['post_title'=>'LockedTest','post_password'=>'testonly','post_content'=>'PrivateMarker <img src=\"/privatecover.png\">', 'post_status'=>'publish']);"
+        }
+    ]
+}

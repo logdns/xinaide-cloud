@@ -9,7 +9,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'XINAIDE_CLOUD_VERSION', '1.5.0' );
+define( 'XINAIDE_CLOUD_VERSION', '1.5.1' );
 
 require_once get_template_directory() . '/inc/theme-options.php';
 
@@ -62,14 +62,14 @@ function xinaide_cloud_assets() {
 
 	$asset_file = get_template_directory() . '/assets/dist/app.css';
 	if ( file_exists( $asset_file ) ) {
-		wp_enqueue_style( 'xinaide-cloud-app', get_template_directory_uri() . '/assets/dist/app.css', array(), (string) filemtime( $asset_file ) );
+		wp_enqueue_style( 'xinaide-cloud-app', get_template_directory_uri() . '/assets/dist/app.css', array(), XINAIDE_CLOUD_VERSION . '.' . filemtime( $asset_file ) );
 		wp_add_inline_style( 'xinaide-cloud-app', xinaide_cloud_dynamic_css() );
 	}
 
 	$script_file = get_template_directory() . '/assets/dist/app.js';
 	if ( file_exists( $script_file ) ) {
-		wp_enqueue_script( 'xinaide-cloud-app', get_template_directory_uri() . '/assets/dist/app.js', array(), (string) filemtime( $script_file ), true );
-		wp_script_add_data( 'xinaide-cloud-app', 'type', 'module' );
+		wp_enqueue_script( 'xinaide-cloud-app', get_template_directory_uri() . '/assets/dist/app.js', array(), XINAIDE_CLOUD_VERSION . '.' . filemtime( $script_file ), true );
+		$post_id = is_singular( 'post' ) ? get_queried_object_id() : 0;
 		wp_localize_script(
 			'xinaide-cloud-app',
 			'xinaideCloud',
@@ -77,7 +77,7 @@ function xinaide_cloud_assets() {
 				'homeUrl'    => esc_url_raw( home_url( '/' ) ),
 				'searchUrl'  => esc_url_raw( home_url( '/' ) ),
 				'ajaxUrl'    => esc_url_raw( admin_url( 'admin-ajax.php' ) ),
-				'likeNonce'  => wp_create_nonce( 'xinaide_cloud_like' ),
+				'likeNonce'  => xinaide_cloud_can_like( $post_id ) ? wp_create_nonce( 'xinaide_cloud_like_' . $post_id ) : '',
 				'siteName'   => get_bloginfo( 'name' ),
 				'isLoggedIn' => is_user_logged_in(),
 				'adminUrl'   => esc_url_raw( admin_url() ),
@@ -97,8 +97,8 @@ function xinaide_cloud_assets() {
 add_action( 'wp_enqueue_scripts', 'xinaide_cloud_assets' );
 
 function xinaide_cloud_dynamic_css() {
-	$accent       = xinaide_cloud_get_option( 'accent_color' );
-	$heading      = xinaide_cloud_get_option( 'heading_color' );
+	$accent       = sanitize_hex_color( xinaide_cloud_get_option( 'accent_color' ) ) ?: '#18a88f';
+	$heading      = sanitize_hex_color( xinaide_cloud_get_option( 'heading_color' ) ) ?: '#102a30';
 	$width        = min( 1520, max( 1080, absint( xinaide_cloud_get_option( 'max_width' ) ) ) );
 	$sidebar      = min( 420, max( 280, absint( xinaide_cloud_get_option( 'sidebar_width' ) ) ) );
 	$radius       = min( 40, max( 8, absint( xinaide_cloud_get_option( 'card_radius' ) ) ) );
@@ -115,7 +115,7 @@ function xinaide_cloud_dynamic_css() {
 		$radius,
 		$hero_height,
 		$hero_overlay,
-		$custom ? "\n" . wp_strip_all_tags( $custom ) : ''
+		$custom ? "\n" . xinaide_cloud_clean_css( $custom ) : ''
 	);
 }
 
@@ -175,8 +175,18 @@ function xinaide_cloud_avatar_url( $url ) {
 	return esc_url_raw( $url );
 }
 
+// Escape the CSS string before encoding the surrounding HTML attribute.
+function xinaide_cloud_esc_background_url( $url ) {
+	$url = esc_url_raw( $url, array( 'http', 'https' ) );
+	$url = str_replace( array( "'", '\\' ), array( '%27', '%5C' ), $url );
+	return htmlspecialchars( $url, ENT_QUOTES, 'UTF-8' );
+}
+
 function xinaide_cloud_get_post_cover( $post_id = 0 ) {
 	$post_id = $post_id ?: get_the_ID();
+	if ( post_password_required( $post_id ) ) {
+		return '';
+	}
 	if ( has_post_thumbnail( $post_id ) ) {
 		$featured = get_the_post_thumbnail_url( $post_id, 'xinaide-card' );
 		if ( ! $featured ) {
@@ -207,7 +217,10 @@ function xinaide_cloud_get_post_cover( $post_id = 0 ) {
 				if ( 0 === strpos( $candidate, '//' ) ) {
 					$candidate = ( is_ssl() ? 'https:' : 'http:' ) . $candidate;
 				}
-				return esc_url_raw( $candidate );
+				$candidate = esc_url_raw( $candidate, array( 'http', 'https' ) );
+				if ( $candidate ) {
+					return $candidate;
+				}
 			}
 		}
 	}
@@ -226,23 +239,50 @@ function xinaide_cloud_get_likes( $post_id = 0 ) {
 	return max( 0, (int) get_post_meta( $post_id, 'love', true ) );
 }
 
+function xinaide_cloud_public_post( $post_id ) {
+	return $post_id && 'post' === get_post_type( $post_id ) && 'publish' === get_post_status( $post_id )
+		&& is_post_publicly_viewable( $post_id ) && ! post_password_required( $post_id );
+}
+
+function xinaide_cloud_can_like( $post_id ) {
+	return xinaide_cloud_public_post( $post_id ) && xinaide_cloud_option_enabled( 'show_likes' );
+}
+
+function xinaide_cloud_counter_cookie( $name, $duration ) {
+	setcookie( $name, '1', array(
+		'expires'  => time() + $duration,
+		'path'     => COOKIEPATH ?: '/',
+		'domain'   => (string) COOKIE_DOMAIN,
+		'secure'   => is_ssl(),
+		'httponly' => true,
+		'samesite' => 'Lax',
+	) );
+}
+
 function xinaide_cloud_record_view() {
 	if ( ! is_singular( 'post' ) || is_preview() || is_admin() ) {
 		return;
 	}
 	$post_id = get_queried_object_id();
 	$cookie  = 'xinaide_viewed_' . $post_id;
-	if ( $post_id && empty( $_COOKIE[ $cookie ] ) ) {
+	if ( empty( $_COOKIE[ $cookie ] ) && xinaide_cloud_public_post( $post_id ) ) {
 		update_post_meta( $post_id, 'views', xinaide_cloud_get_views( $post_id ) + 1 );
-		setcookie( $cookie, '1', time() + 6 * HOUR_IN_SECONDS, COOKIEPATH ?: '/', COOKIE_DOMAIN, is_ssl(), true );
+		xinaide_cloud_counter_cookie( $cookie, 6 * HOUR_IN_SECONDS );
 	}
 }
 add_action( 'template_redirect', 'xinaide_cloud_record_view' );
 
 function xinaide_cloud_like_post() {
-	check_ajax_referer( 'xinaide_cloud_like', 'nonce' );
-	$post_id = isset( $_POST['post_id'] ) ? absint( $_POST['post_id'] ) : 0;
-	if ( ! $post_id || 'publish' !== get_post_status( $post_id ) ) {
+	if ( 'POST' !== $_SERVER['REQUEST_METHOD'] ) {
+		header( 'Allow: POST' );
+		wp_send_json_error( array( 'message' => __( '请使用 POST 请求。', 'xinaide-cloud' ) ), 405 );
+	}
+	$id      = $_POST['post_id'] ?? '';
+	$post_id = is_string( $id ) ? filter_var( $id, FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) ) : false;
+	if ( ! $post_id || ! isset( $_POST['nonce'] ) || ! is_string( $_POST['nonce'] ) || ! wp_verify_nonce( wp_unslash( $_POST['nonce'] ), 'xinaide_cloud_like_' . $post_id ) ) {
+		wp_send_json_error( array( 'message' => __( '请刷新页面后重试。', 'xinaide-cloud' ) ), 403 );
+	}
+	if ( ! xinaide_cloud_can_like( $post_id ) ) {
 		wp_send_json_error( array( 'message' => __( '文章不存在。', 'xinaide-cloud' ) ), 404 );
 	}
 	$cookie = 'xinaide_liked_' . $post_id;
@@ -250,30 +290,34 @@ function xinaide_cloud_like_post() {
 		wp_send_json_error( array( 'message' => __( '你已经点过赞了。', 'xinaide-cloud' ), 'count' => xinaide_cloud_get_likes( $post_id ) ) );
 	}
 	$count = xinaide_cloud_get_likes( $post_id ) + 1;
-	update_post_meta( $post_id, 'love', $count );
-	setcookie( $cookie, '1', time() + YEAR_IN_SECONDS, COOKIEPATH ?: '/', COOKIE_DOMAIN, is_ssl(), false );
+	if ( ! update_post_meta( $post_id, 'love', $count ) ) {
+		wp_send_json_error( array( 'message' => __( '保存失败，请重试。', 'xinaide-cloud' ) ), 500 );
+	}
+	xinaide_cloud_counter_cookie( $cookie, YEAR_IN_SECONDS );
 	wp_send_json_success( array( 'count' => $count ) );
 }
 add_action( 'wp_ajax_xinaide_cloud_like', 'xinaide_cloud_like_post' );
 add_action( 'wp_ajax_nopriv_xinaide_cloud_like', 'xinaide_cloud_like_post' );
 
-function xinaide_cloud_title_only_search( $search, $query ) {
-	if ( is_admin() || ! $query->is_search() || ! xinaide_cloud_option_enabled( 'title_only_search' ) || ! $query->get( 's' ) ) {
-		return $search;
+function xinaide_cloud_title_only_search( $columns, $search, $query ) {
+	if ( ! is_admin() && $query->is_search() && $query->is_main_query() && xinaide_cloud_option_enabled( 'title_only_search' ) ) {
+		return array( 'post_title' );
 	}
-	global $wpdb;
-	$needle = '%' . $wpdb->esc_like( $query->get( 's' ) ) . '%';
-	return $wpdb->prepare( " AND ({$wpdb->posts}.post_title LIKE %s) ", $needle );
+	return $columns;
 }
-add_filter( 'posts_search', 'xinaide_cloud_title_only_search', 20, 2 );
+add_filter( 'post_search_columns', 'xinaide_cloud_title_only_search', 20, 3 );
 
 function xinaide_cloud_social_meta() {
 	$description = is_front_page() || is_home() ? xinaide_cloud_get_option( 'seo_description' ) : '';
-	if ( is_singular() ) {
-		$description = wp_trim_words( wp_strip_all_tags( get_post_field( 'post_content', get_queried_object_id() ) ), 36, '…' );
+	$image       = xinaide_cloud_get_option( 'share_image' );
+	$post_id     = is_singular() ? get_queried_object_id() : 0;
+	// Sharing metadata can be cached publicly even after the reader unlocks a post.
+	if ( $post_id && ! is_preview() && is_post_publicly_viewable( $post_id )
+		&& '' === get_post_field( 'post_password', $post_id, 'raw' ) && ! post_password_required( $post_id ) ) {
+		$description = wp_trim_words( wp_strip_all_tags( get_post_field( 'post_content', $post_id ) ), 36, '…' );
+		$image       = xinaide_cloud_get_post_cover( $post_id );
 	}
 	$description = $description ?: get_bloginfo( 'description' );
-	$image       = is_singular() ? xinaide_cloud_get_post_cover( get_queried_object_id() ) : xinaide_cloud_get_option( 'share_image' );
 	$title       = is_singular() ? get_the_title( get_queried_object_id() ) : get_bloginfo( 'name' );
 	$url         = is_singular() ? get_permalink( get_queried_object_id() ) : home_url( '/' );
 	if ( is_front_page() && xinaide_cloud_get_option( 'seo_keywords' ) ) {

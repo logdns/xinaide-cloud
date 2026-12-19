@@ -18,7 +18,7 @@
 
 ## 安装
 
-1. 下载可安装包 [`xinaide-cloud.zip`](releases/xinaide-cloud.zip)，或下载仓库源码 ZIP。
+1. 从 [GitHub Releases](https://github.com/logdns/xinaide-cloud/releases/latest) 下载 `xinaide-cloud.zip` 和同名 `.sha256` 文件。可在下载目录执行 `shasum -a 256 -c xinaide-cloud.zip.sha256` 校验。
 2. 将主题压缩包上传到 WordPress「外观 → 主题 → 安装主题」。
 3. 启用后进入「外观 → Xinaide Cloud」设置整站视觉、横幅、文章、侧栏和页脚。
 4. 到「外观 → 菜单」设置主导航和页脚导航。
@@ -29,16 +29,25 @@
 ## 开发
 
 ```bash
-npm install
-npm run dev
+npm ci --ignore-scripts
+npm audit
 npm run build
 ```
 
-环境要求：WordPress 6.2+、PHP 7.4+、Node.js 18+（仅二次开发需要）。
+主题保留 WordPress 6.2+、PHP 7.4+ 的兼容性。生产环境请使用最新 WordPress 和仍获安全更新的 PHP 补丁版本。二次开发需要 Node.js 22.12+，建议按 `.nvmrc` 使用 Node.js 26.15.1 或更新的受支持 LTS 补丁版本。`npm run dev` 仅用于本机开发。
+
+[安全更新说明与测试流程](docs/security-1.5.1.md) 包含依赖公告、运行环境建议、WordPress Playground 回归测试与打包步骤。
 
 ## 版本
 
-当前版本：**v1.5.0**
+当前版本为 **v1.5.1**（2026-12-19）
+
+- 更新 Vue、Soybean UI、Vite、Vue 插件与锁定依赖，修复旧锁文件命中的 8 条安全公告。
+- 保护加密内容的摘要与封面，保留 WordPress 原生搜索可见性规则，限制点赞请求的目标与方法。
+- 加强后台图片预览、自定义 CSS 权限和背景图处理，修复手机菜单与正文重叠。
+- v1.2.0 至 v1.5.0 用户可直接升级。升级前请备份，完成后清理页面和 CDN 缓存。
+
+### v1.5.0
 
 - 修复文章内页超长超链接错位：正文与链接支持任意位置断行，长 URL 不再撑破版面
 - 侧栏「分类导航」与「友情链接」卡片化美化：双列徽章/名片布局、计数徽章、悬停反馈
